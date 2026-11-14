@@ -2,9 +2,10 @@
 
 {
   imports = [
-    ./hyprland/default.nix
-    ./eww/default.nix
-    ./fuzzel/default.nix
+    ./niri/default.nix
     ./swaync/default.nix
+    ./waybar/default.nix
+    ./rofi/default.nix
+    ./awww/default.nix
   ];
 }
