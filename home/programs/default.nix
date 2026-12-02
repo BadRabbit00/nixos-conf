@@ -21,6 +21,9 @@ in
     (gpuWrap vscode)
     (gpuWrap antigravity-ide)
 
+    # AI
+    (gpuWrap chatgpt)
+
     # File Manager
     thunar
     thunar-archive-plugin
