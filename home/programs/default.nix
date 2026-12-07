@@ -10,6 +10,7 @@ in
     ./obsidian/default.nix
     ./zathura/default.nix
     ./craftapps/default.nix
+    ./gdrive/default.nix
   ];
 
   home.packages = with pkgs; [

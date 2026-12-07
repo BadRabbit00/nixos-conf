@@ -1,0 +1,133 @@
+# Google Drive: двусторонняя синхронизация ~/GoogleDrive <-> gdrive:LegionNixOS,
+# обработчик документов gdrive-open и дефолты xdg-mime для документов.
+# Токен rclone остаётся в ~/.config/rclone (один раз руками: `rclone config`,
+# remote с именем `gdrive`); в store он не попадает.
+{ lib, pkgs, inputs, gpuWrap, isNixOS ? true, ... }:
+
+let
+  craft = inputs.craftapps.packages.${pkgs.stdenv.hostPlatform.system};
+
+  gdrive-sync = pkgs.writeShellApplication {
+    name = "gdrive-sync";
+    runtimeInputs = with pkgs; [ rclone util-linux coreutils gnugrep ];
+    text = builtins.readFile ./gdrive-sync.sh;
+  };
+
+  gdrive-watch = pkgs.writeShellApplication {
+    name = "gdrive-watch";
+    runtimeInputs = with pkgs; [ inotify-tools systemd coreutils ];
+    text = builtins.readFile ./gdrive-watch.sh;
+  };
+
+  gdrive-open = pkgs.writeShellApplication {
+    name = "gdrive-open";
+    runtimeInputs = (with pkgs; [
+      rclone jq git libnotify xdg-utils coreutils
+    ]) ++ [ gdrive-sync ]
+    ++ map gpuWrap [ craft.pdfcraft craft.wordcraft craft.gridcraft craft.deckcraft ];
+    text = builtins.readFile ./gdrive-open.sh;
+  };
+
+  # На Arch автозапуск привязан к niri.service, на NixOS — к обычным таргетам.
+  niriUnit = lib.optionalAttrs (!isNixOS) {
+    After = [ "niri.service" ];
+    PartOf = [ "niri.service" ];
+    Requisite = [ "niri.service" ];
+  };
+  wantedBy = if isNixOS then [ "default.target" ] else [ "niri.service" ];
+  timerWantedBy = if isNixOS then [ "timers.target" ] else [ "niri.service" ];
+
+  documentTypes = [
+    "application/pdf"
+    "application/msword"
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "application/vnd.oasis.opendocument.text"
+    "application/rtf"
+    "application/vnd.ms-excel"
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    "application/vnd.oasis.opendocument.spreadsheet"
+    "application/vnd.ms-powerpoint"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    "application/vnd.oasis.opendocument.presentation"
+  ];
+in
+{
+  home.packages = [ gdrive-sync gdrive-open pkgs.rclone ];
+
+  systemd.user.services.gdrive-sync = {
+    Unit.Description = "Google Drive bisync (~/GoogleDrive <-> gdrive:LegionNixOS)";
+    Service = {
+      Type = "oneshot";
+      ExecStart = lib.getExe gdrive-sync;
+      Environment = [ "TMPDIR=%t" ];
+    };
+  };
+
+  systemd.user.timers.gdrive-sync = {
+    Unit = { Description = "Google Drive bisync every minute"; } // niriUnit;
+    Timer = {
+      OnBootSec = "1min";
+      OnUnitActiveSec = "1min";
+      Persistent = true;
+    };
+    Install.WantedBy = timerWantedBy;
+  };
+
+  systemd.user.services.gdrive-watch = {
+    Unit = { Description = "Google Drive folder watcher"; } // niriUnit;
+    Service = {
+      ExecStart = lib.getExe gdrive-watch;
+      Restart = "on-failure";
+      RestartSec = 5;
+      Environment = [ "TMPDIR=%t" ];
+    };
+    Install.WantedBy = wantedBy;
+  };
+
+  xdg.desktopEntries.gdrive-open = {
+    name = "Google Drive Open";
+    genericName = "Document opener";
+    exec = "${lib.getExe gdrive-open} %f";
+    terminal = false;
+    noDisplay = true;
+    categories = [ "Office" "Viewer" ];
+    mimeType = documentTypes;
+  };
+
+  # Не force: на NixOS активацию страхует backupFileExtension = "hm-bak"
+  # (flake.nix), а на Arch старый неуправляемый файл лучше переместить руками,
+  # чем молча затереть.
+  xdg.mimeApps = {
+    enable = true;
+    defaultApplications = {
+      # Наследие: перенесено из императивного ~/.config/mimeapps.list.
+      "text/html" = "google-chrome.desktop";
+      "x-scheme-handler/http" = "google-chrome.desktop";
+      "x-scheme-handler/https" = "google-chrome.desktop";
+      "x-scheme-handler/about" = "google-chrome.desktop";
+      "x-scheme-handler/unknown" = "google-chrome.desktop";
+      "x-scheme-handler/tg" = "org.telegram.desktop.desktop";
+      "x-scheme-handler/tonsite" = "org.telegram.desktop.desktop";
+      "x-scheme-handler/discord-1216669957799018608" = "discord-1216669957799018608.desktop";
+      "audio/x-opus+ogg" = "com.google.Chrome.desktop";
+      "audio/vnd.wave" = "google-chrome.desktop";
+      "application/x-zerosize" = "com.google.Chrome.desktop";
+      "video/webm" = "google-chrome.desktop";
+      "x-scheme-handler/claude-cli" = "claude-code-url-handler.desktop";
+      "x-scheme-handler/ton" = "org.telegram.desktop.desktop";
+      "x-scheme-handler/mailto" = "google-chrome.desktop";
+      "x-scheme-handler/codex" = "chatgpt.desktop";
+    } // lib.genAttrs documentTypes (_: "gdrive-open.desktop");
+    associations.added = {
+      # Наследие: перенесено из императивного ~/.config/mimeapps.list.
+      "x-scheme-handler/tg" = "org.telegram.desktop.desktop";
+      "x-scheme-handler/tonsite" = "org.telegram.desktop.desktop";
+      "text/x-typst" = [ "code.desktop" "nvim.desktop" ];
+      "audio/x-opus+ogg" = "com.google.Chrome.desktop";
+      "audio/vnd.wave" = "google-chrome.desktop";
+      "application/x-zerosize" = "com.google.Chrome.desktop";
+      "video/webm" = "google-chrome.desktop";
+      "x-scheme-handler/ton" = "org.telegram.desktop.desktop";
+    };
+  };
+}
