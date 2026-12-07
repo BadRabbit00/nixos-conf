@@ -12,5 +12,8 @@ exclude='(\.partial$|\.rclone_chunk|\.~lock\.|\.tmp$|\.swp$|~$|cnf_v[0-9]*)'
 while read -r _; do
   # Дребезг: ждём, пока поток событий стихнет на debounce секунд.
   while read -r -t "$debounce" _; do :; done
-  systemctl --user start gdrive-sync.service || true
+  systemctl --user start --no-block gdrive-sync.service || true
 done < <(inotifywait -m -r -q -e close_write,create,delete,move --exclude "$exclude" "$dir")
+
+# inotifywait завершился: пусть systemd перезапустит юнит.
+exit 1
