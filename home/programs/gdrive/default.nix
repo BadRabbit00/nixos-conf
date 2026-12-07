@@ -31,6 +31,9 @@ let
   };
 
   # На Arch автозапуск привязан к niri.service, на NixOS — к обычным таргетам.
+  # У таймера нет After/Requisite на niri.service: таймер неявно идёт Before=timers.target,
+  # а niri.service After=basic.target After=timers.target, и порядок замкнулся бы в цикл.
+  timerUnit = lib.optionalAttrs (!isNixOS) { PartOf = [ "niri.service" ]; };
   niriUnit = lib.optionalAttrs (!isNixOS) {
     After = [ "niri.service" ];
     PartOf = [ "niri.service" ];
@@ -87,7 +90,7 @@ in
     };
 
     timers.gdrive-sync = {
-      Unit = { Description = "Google Drive bisync every minute"; } // niriUnit;
+      Unit = { Description = "Google Drive bisync every minute"; } // timerUnit;
       Timer = {
         OnBootSec = "1min";
         OnUnitActiveSec = "1min";
