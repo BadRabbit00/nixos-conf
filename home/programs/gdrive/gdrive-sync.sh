@@ -40,7 +40,13 @@ fi
 
 # Прерванный bisync оставляет *.lst-err; слепой автоматический --resync мог бы
 # воскресить удалённое или затереть правки, поэтому ждём решения пользователя.
-if [ "$manual_resync" -eq 0 ] && compgen -G "$state/*-err" >/dev/null; then
+# nullglob: без совпадений массив пуст (compgen в неинтерактивном bash недоступен).
+shopt -s nullglob
+err_files=("$state"/*-err)
+lst_files=("$state"/*.lst*)
+shopt -u nullglob
+
+if [ "$manual_resync" -eq 0 ] && [ "${#err_files[@]}" -gt 0 ]; then
   log "bisync stopped after an error, run: gdrive-sync --resync"
   notify-send -a gdrive-sync "gdrive" "bisync stopped after an error, run: gdrive-sync --resync" 2>/dev/null || true
   exit 1
@@ -66,7 +72,7 @@ flags=(
 if [ "$manual_resync" -eq 1 ]; then
   log "manual --resync"
   flags+=(--resync --resync-mode newer)
-elif ! compgen -G "$state/*.lst*" >/dev/null; then
+elif [ "${#lst_files[@]}" -eq 0 ]; then
   # Нет ни одного листинга: настоящий первый запуск.
   log "no bisync state, first run with --resync"
   flags+=(--resync --resync-mode newer)
