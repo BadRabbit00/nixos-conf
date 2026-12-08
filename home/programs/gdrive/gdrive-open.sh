@@ -67,8 +67,8 @@ classify() {
 # Перенос файла в GoogleDrive под блокировкой синхронизации. Возвращает 0 и
 # обновляет src при успехе; иначе файл остаётся на месте.
 try_move() {
-  local rel dest dev_src dev_gd
-  rel="${src#"$home"/}"
+  local dest dev_src dev_gd
+  rel="${src#"$home"/}" # глобальная: нужна и для copyto
   # Якорь bisync не переносим.
   if [ "$(basename -- "$src")" = "RCLONE_TEST" ]; then return 1; fi
   # Скрытые каталоги (~/.cache, ~/.local ...) не трогаем.
@@ -104,7 +104,15 @@ try_move() {
   if ! ln -s -- "$dest" "$src"; then
     notify "moved to $dest, link failed"
   fi
+  # Свежему Office-файлу нужен Drive ID сразу: заливаем его напрямую под тем же
+  # локком, не дожидаясь полного bisync. Содержимое и modtime одинаковы на обеих
+  # сторонах, поэтому следующий bisync видит "new on both, identical" и не
+  # создаёт конфликт. Сбой не страшен: файл дозальёт обычный sync.
+  if [ "$kind" != pdf ]; then
+    timeout 20 rclone copyto "$dest" "$remote/$rel" >/dev/null 2>&1 || true
+  fi
   exec 9>&-
+  fresh=1
   src="$dest"
   return 0
 }
@@ -123,6 +131,7 @@ if ! src="$(realpath -e -- "$1")" || [ ! -f "$src" ]; then
 fi
 
 kind=""
+fresh=0
 classify "$src"
 
 in_gd=0
@@ -140,14 +149,17 @@ if [ "$in_gd" -eq 0 ]; then
 fi
 
 # Свежая версия с Drive: sync идёт отдельным юнитом (не в этом процессе), чтобы
-# не плодить параллельные bisync. Офлайн/медленно не мешает открыть локальную копию.
+# не плодить параллельные bisync. Только что перенесённый файл уже залит напрямую,
+# поэтому полный bisync не ждём.
 synced=1
-if ! timeout 10 "$GDRIVE_SYSTEMCTL" --user start gdrive-sync.service; then
+if [ "$fresh" -eq 1 ]; then
+  "$GDRIVE_SYSTEMCTL" --user start --no-block gdrive-sync.service || true
+elif ! timeout 30 "$GDRIVE_SYSTEMCTL" --user start gdrive-sync.service; then
   synced=0
-  notify "offline/slow, opened local copy"
 fi
 
 if [ "$kind" = pdf ]; then
+  [ "$synced" -eq 1 ] || notify "offline/slow, opened local copy"
   launch pdf "$src"
 fi
 
@@ -158,16 +170,19 @@ case "$kind" in
   *) ;;
 esac
 
+# Drive ID ищем всегда, даже если sync не успел: файл мог быть залит раньше.
 id=""
-if [ "$synced" -eq 1 ]; then
-  rel="${src#"$gd"/}"
-  if json="$(timeout 5 rclone lsjson --stat --low-level-retries 1 "$remote/$rel" 2>/dev/null)"; then
-    id="$(jq -r 'select(.IsDir == false) | .ID // empty' <<<"$json" 2>/dev/null || true)"
-  fi
+rel="${src#"$gd"/}"
+if json="$(timeout 5 rclone lsjson --stat --low-level-retries 1 "$remote/$rel" 2>/dev/null)"; then
+  id="$(jq -r 'select(.IsDir == false) | .ID // empty' <<<"$json" 2>/dev/null || true)"
 fi
 
 if [[ "$id" =~ ^[A-Za-z0-9_-]{10,}$ ]]; then
   launch url "https://docs.google.com/$service/d/$id/edit"
 fi
-notify "no Drive file ID yet, opened locally"
+if [ "$synced" -eq 1 ]; then
+  notify "no Drive file ID yet, opened locally"
+else
+  notify "offline/slow, opened local copy"
+fi
 launch "$kind" "$src"

@@ -76,10 +76,13 @@ if [ ! -e "$dir/$anchor" ]; then
     exit 1
   fi
 fi
+marker_existed=0
+[ -e "$marker" ] && marker_existed=1
 touch "$marker"
 
-# На Drive якорь заливаем только если его там нет (mtime не трогаем).
-if [ -z "$(rclone lsf --files-only "$remote/$anchor" 2>/dev/null || true)" ]; then
+# На Drive якорь проверяем только пока маркер не стоял: дальше --check-access
+# сам остановит синк, если якоря нет, без лишнего запроса на каждом тике.
+if [ "$marker_existed" -eq 0 ] && [ -z "$(rclone lsf --files-only "$remote/$anchor" 2>/dev/null || true)" ]; then
   log "uploading anchor to $remote"
   rclone copyto "$dir/$anchor" "$remote/$anchor"
 fi
@@ -90,7 +93,9 @@ flags=(
   --resilient --recover --max-lock 2m
   --conflict-resolve path2 --conflict-loser num
   --conflict-suffix cnf_v --suffix-keep-extension
-  --compare "size,modtime,checksum" --slow-hash-sync-only
+  # size+modtime: Drive хранит modtime, а checksum/--slow-hash-sync-only давали
+  # "hash unexpectedly blank" (на локальной стороне листинг без хешей, на Drive md5).
+  --compare "size,modtime"
   --check-access
   --drive-skip-gdocs
 )
