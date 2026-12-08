@@ -7,7 +7,7 @@ mkdir -p "$dir"
 
 # Исключаем временные и конфликтные файлы: их создаёт сам bisync/редакторы,
 # реакция на них дала бы бесконечный цикл синхронизаций.
-exclude='(\.partial$|\.rclone_chunk|\.~lock\.|\.tmp$|\.swp$|~$|cnf_v[0-9]*)'
+exclude='(RCLONE_TEST$|\.partial$|\.rclone_chunk|\.~lock\.|\.tmp$|\.swp$|~$|cnf_v[0-9]*)'
 
 while read -r _; do
   # Дребезг: ждём, пока поток событий стихнет на debounce секунд.

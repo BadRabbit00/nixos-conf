@@ -59,6 +59,31 @@ if ! rclone mkdir --low-level-retries 2 --contimeout 15s "$remote"; then
   exit 75
 fi
 
+# Якорь для --check-access: неизменяемый RCLONE_TEST на обеих сторонах. Он же
+# защищает от "Safety abort: all files were changed" на папке из одного файла,
+# а пропавший локальный якорь (папку опустошили/отмонтировали) останавливает синк.
+anchor="RCLONE_TEST"
+marker="$state/anchor-initialized"
+if [ ! -e "$dir/$anchor" ]; then
+  # Создаём один раз: на настоящем первом запуске или при миграции со старым
+  # состоянием, когда папка непустая. Дальше пропажа якоря фатальна.
+  if [ ! -e "$marker" ] && { [ "${#lst_files[@]}" -eq 0 ] || [ -n "$(ls -A -- "$dir")" ]; }; then
+    log "creating anchor $dir/$anchor"
+    printf 'rclone bisync --check-access anchor, do not edit or delete\n' >"$dir/$anchor"
+  else
+    log "$dir/$anchor is missing (folder emptied/unmounted?), sync stopped"
+    notify-send -a gdrive-sync "gdrive" "GoogleDrive anchor missing (folder emptied/unmounted?), sync stopped" 2>/dev/null || true
+    exit 1
+  fi
+fi
+touch "$marker"
+
+# На Drive якорь заливаем только если его там нет (mtime не трогаем).
+if [ -z "$(rclone lsf --files-only "$remote/$anchor" 2>/dev/null || true)" ]; then
+  log "uploading anchor to $remote"
+  rclone copyto "$dir/$anchor" "$remote/$anchor"
+fi
+
 flags=(
   --workdir "$state"
   --backup-dir1 "$state/backup"
@@ -66,6 +91,7 @@ flags=(
   --conflict-resolve path2 --conflict-loser num
   --conflict-suffix cnf_v --suffix-keep-extension
   --compare "size,modtime,checksum" --slow-hash-sync-only
+  --check-access
   --drive-skip-gdocs
 )
 

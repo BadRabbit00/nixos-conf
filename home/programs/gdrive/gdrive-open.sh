@@ -69,6 +69,8 @@ classify() {
 try_move() {
   local rel dest dev_src dev_gd
   rel="${src#"$home"/}"
+  # Якорь bisync не переносим.
+  if [ "$(basename -- "$src")" = "RCLONE_TEST" ]; then return 1; fi
   # Скрытые каталоги (~/.cache, ~/.local ...) не трогаем.
   if [[ "$rel" == .* || "$rel" == */.* ]]; then return 1; fi
   # Git-репозитории: потолок поиска — $HOME, чтобы dotfiles-репо в ~ не мешал.
