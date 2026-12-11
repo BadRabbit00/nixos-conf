@@ -6,6 +6,7 @@
 #   GDRIVE_OPEN_CMD   если задана, вместо реального открытия вызывается
 #                     "$GDRIVE_OPEN_CMD" <pdf|word|grid|deck|url> <аргумент>
 #   GDRIVE_SYSTEMCTL  путь к systemctl (по умолчанию подставляет Nix)
+#   GDRIVE_QUOTA_CMD  источник JSON квоты вместо `rclone about` (см. gdrive-quota)
 remote="gdrive:LegionNixOS"
 
 notify() { notify-send -a gdrive-open "gdrive-open" "$*" 2>/dev/null || true; }
@@ -133,6 +134,14 @@ fi
 kind=""
 fresh=0
 classify "$src"
+
+# Квота Drive исчерпана: ничего не переносим и не синхронизируем, открываем
+# локальную копию (для симлинка src уже указывает на цель в GoogleDrive).
+# Уведомление за сессию показывает gdrive-sync; здесь только если его ещё не было.
+if [ "$(gdrive-quota status)" = exceeded ]; then
+  gdrive-quota notify-once || true
+  launch "$kind" "$src"
+fi
 
 in_gd=0
 [[ "$src" == "$gd"/* ]] && in_gd=1
