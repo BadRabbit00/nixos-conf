@@ -9,6 +9,8 @@
 # Переменные (нужны тестам, по умолчанию не трогать):
 #   GDRIVE_DIR        локальная папка (по умолчанию ~/GoogleDrive)
 #   GDRIVE_LOCK_WAIT  сколько секунд ждать чужой запуск (по умолчанию 0 = пропустить)
+#   GDRIVE_QUOTA_CMD  источник JSON квоты вместо `rclone about` (см. gdrive-quota)
+# Квота Drive исчерпана: bisync пропускается (код 0), см. gdrive-quota.
 dir="${GDRIVE_DIR:-$HOME/GoogleDrive}"
 remote_name="gdrive"
 remote="$remote_name:LegionNixOS"
@@ -17,6 +19,32 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/gdrive-bisync"
 runtime="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is required}"
 
 log() { printf 'gdrive-sync: %s\n' "$*"; }
+
+# Квота Drive исчерпана: пауза синка до освобождения места. Причина хранится в
+# $state/quota-blocked (переживает перезагрузку), уведомление раз за сессию.
+blocked="$state/quota-blocked"
+quota_pause() {
+  touch "$blocked"
+  gdrive-quota notify-once
+  log "Drive quota exceeded, sync paused"
+  exit 0
+}
+
+# Запуск rclone с перехватом вывода: storageQuotaExceeded это не ошибка bisync,
+# а пауза (иначе пользователя просили бы делать бесполезный --resync).
+run_capture() {
+  local out rc=0
+  out="$(mktemp -p "$runtime" gdrive-sync-out.XXXXXX)"
+  "$@" >"$out" 2>&1 || rc=$?
+  cat -- "$out"
+  if grep -q storageQuotaExceeded "$out"; then
+    rm -f -- "$out"
+    gdrive-quota mark-exceeded
+    quota_pause
+  fi
+  rm -f -- "$out"
+  return "$rc"
+}
 
 manual_resync=0
 if [ "${1:-}" = "--resync" ]; then
@@ -46,7 +74,25 @@ err_files=("$state"/*-err)
 lst_files=("$state"/*.lst*)
 shopt -u nullglob
 
-if [ "$manual_resync" -eq 0 ] && [ "${#err_files[@]}" -gt 0 ]; then
+# Квота: пока места нет, bisync бессмысленен (и ломает состояние), выходим 0, чтобы
+# таймер и watcher не плодили упавшие юниты.
+if [ "$(gdrive-quota status)" = exceeded ]; then
+  quota_pause
+fi
+
+# Квота снова в порядке. Если синк стоял из-за неё, а bisync оборвался на этом,
+# один раз делаем --resync сами: причина известна, это не слепой resync.
+auto_resync=0
+if [ -e "$blocked" ]; then
+  rm -f -- "$blocked"
+  notify-send -a gdrive-sync "gdrive" "Google Drive снова доступен, синхронизация возобновлена" 2>/dev/null || true
+  log "Drive quota is available again"
+  if [ "${#err_files[@]}" -gt 0 ]; then
+    auto_resync=1
+  fi
+fi
+
+if [ "$manual_resync" -eq 0 ] && [ "$auto_resync" -eq 0 ] && [ "${#err_files[@]}" -gt 0 ]; then
   log "bisync stopped after an error, run: gdrive-sync --resync"
   notify-send -a gdrive-sync "gdrive" "bisync stopped after an error, run: gdrive-sync --resync" 2>/dev/null || true
   exit 1
@@ -84,7 +130,7 @@ touch "$marker"
 # сам остановит синк, если якоря нет, без лишнего запроса на каждом тике.
 if [ "$marker_existed" -eq 0 ] && [ -z "$(rclone lsf --files-only "$remote/$anchor" 2>/dev/null || true)" ]; then
   log "uploading anchor to $remote"
-  rclone copyto "$dir/$anchor" "$remote/$anchor"
+  run_capture rclone copyto "$dir/$anchor" "$remote/$anchor"
 fi
 
 flags=(
@@ -103,6 +149,9 @@ flags=(
 if [ "$manual_resync" -eq 1 ]; then
   log "manual --resync"
   flags+=(--resync --resync-mode newer)
+elif [ "$auto_resync" -eq 1 ]; then
+  log "quota recovered, automatic --resync"
+  flags+=(--resync --resync-mode newer)
 elif [ "${#lst_files[@]}" -eq 0 ]; then
   # Нет ни одного листинга: настоящий первый запуск.
   log "no bisync state, first run with --resync"
@@ -111,4 +160,8 @@ else
   log "bisync $dir <-> $remote"
 fi
 
-exec rclone bisync "$dir" "$remote" "${flags[@]}"
+run_capture rclone bisync "$dir" "$remote" "${flags[@]}"
+# Успешный авто-resync: убираем остатки *-err, иначе следующий тик решит, что синк сломан.
+if [ "$auto_resync" -eq 1 ]; then
+  rm -f -- "${err_files[@]}"
+fi

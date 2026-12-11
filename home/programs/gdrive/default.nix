@@ -7,9 +7,16 @@
 let
   craft = inputs.craftapps.packages.${pkgs.stdenv.hostPlatform.system};
 
+  # Общий детектор квоты: один источник правды для gdrive-sync и gdrive-open.
+  gdrive-quota = pkgs.writeShellApplication {
+    name = "gdrive-quota";
+    runtimeInputs = with pkgs; [ rclone jq coreutils libnotify ];
+    text = builtins.readFile ./gdrive-quota.sh;
+  };
+
   gdrive-sync = pkgs.writeShellApplication {
     name = "gdrive-sync";
-    runtimeInputs = with pkgs; [ rclone util-linux coreutils gnugrep libnotify ];
+    runtimeInputs = (with pkgs; [ rclone util-linux coreutils gnugrep libnotify ]) ++ [ gdrive-quota ];
     text = builtins.readFile ./gdrive-sync.sh;
   };
 
@@ -23,7 +30,7 @@ let
     name = "gdrive-open";
     runtimeInputs = (with pkgs; [
       rclone jq git libnotify xdg-utils coreutils file util-linux
-    ]) ++ map gpuWrap [ craft.pdfcraft craft.wordcraft craft.gridcraft craft.deckcraft ];
+    ]) ++ [ gdrive-quota ] ++ map gpuWrap [ craft.pdfcraft craft.wordcraft craft.gridcraft craft.deckcraft ];
     # systemctl берём из HM-конфига (как в session.nix); тестам разрешено переопределить.
     text = ''
       GDRIVE_SYSTEMCTL="''${GDRIVE_SYSTEMCTL:-${config.systemd.user.systemctlPath}}"
