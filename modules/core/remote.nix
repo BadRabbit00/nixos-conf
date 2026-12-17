@@ -75,7 +75,7 @@ in
 
   # Публичные ключи клиентов (телефон). Публичный ключ — не секрет, коммитить можно.
   users.users.BadRabbit.openssh.authorizedKeys.keys = [
-    # "ssh-ed25519 AAAA... pixel"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKGtKUIbDfLm/rZiVo1PWdA79KbBIsvVo9x1mpat+yD2 pixel"
   ];
 
   programs.mosh = {
