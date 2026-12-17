@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ../../modules/core/bootloader.nix
     ../../modules/core/network.nix
+    ../../modules/core/remote.nix
     ../../modules/core/user.nix
     ../../modules/core/system.nix
     ../../modules/core/nix-registry.nix
@@ -51,9 +52,6 @@
       HandlePowerKey = "suspend";
     };
   };
-
-  # Custom SSH Key Name
-  services.openssh.enable = true;
 
   security.pam.services.hyprlock = {};
 

@@ -15,6 +15,7 @@
     ./desktop/default.nix
     ./shell/default.nix
     ./terminal/kitty.nix
+    ./terminal/tmux.nix
     ./programs/default.nix
     ./ai/default.nix
     ./programs/gh/default.nix
