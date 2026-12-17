@@ -50,6 +50,10 @@ in
       capSysAdmin = true; # захват через DRM/KMS — единственный быстрый путь на niri
       openFirewall = false;
 
+      # Force KMS: auto-detection tries the xdg-desktop-portal path first and hangs
+      # on niri (RemoteDesktop CreateSession fails); capSysAdmin above covers KMS.
+      settings.capture = "kms";
+
       # hypridle гасит мониторы через 330 с простоя, а у погашенного выхода нет
       # кадра: Sunshine не находит дисплей, и Moonlight не подключается. Ввод с
       # телефона разбудил бы экран, но он появляется только после старта потока.
