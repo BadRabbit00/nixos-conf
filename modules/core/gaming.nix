@@ -16,6 +16,13 @@
   # Gamescope - Micro-compositor for gaming
   programs.gamescope.enable = true;
 
+  # OpenTabletDriver: udev rules (hidraw access), uinput and the blacklist of
+  # hid-uclogic/wacom so osu!lazer can open the tablet directly.
+  # The daemon stays off: osu!lazer ships its own embedded OTD, and a second
+  # daemon would compete with it for the device.
+  hardware.opentabletdriver.enable = true;
+  hardware.opentabletdriver.daemon.enable = false;
+
   # Additional Gaming Tools
   environment.systemPackages = with pkgs; [
     mangohud       # Performance overlay
