@@ -1,4 +1,4 @@
-{ ... }:
+_:
 
 {
   # Tailnet client to reach a remote server. Login is done manually (`tailscale up`).
