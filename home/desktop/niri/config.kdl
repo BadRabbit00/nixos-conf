@@ -117,6 +117,13 @@ window-rule {
     open-floating true
 }
 
+// Proton games never request fullscreen: they resize a borderless X11 window
+// to the panel size, so niri would tile them as a normal column.
+window-rule {
+    match app-id=r#"^steam_app_"#
+    open-fullscreen true
+}
+
 binds {
     // --- BASIC ACTIONS ---
     Mod+Return { spawn "kitty"; }
