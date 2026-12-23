@@ -21,6 +21,7 @@
     ./programs/gh/default.nix
     ./programs/ssh/default.nix
     ./theme/default.nix
+    ./games/silver-palace.nix
   ];
 
   programs.home-manager.enable = true;
