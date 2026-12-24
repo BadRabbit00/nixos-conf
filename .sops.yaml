@@ -8,3 +8,7 @@ creation_rules:
     key_groups:
       - age:
           - *badrabbit
+  - path_regex: modules/core/secrets/wireguard-conf/.*\.conf$
+    key_groups:
+      - age:
+          - *badrabbit
