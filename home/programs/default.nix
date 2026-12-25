@@ -10,6 +10,7 @@ in
     ./obsidian/default.nix
     ./zathura/default.nix
     ./craftapps/default.nix
+    ./gdrive/default.nix
   ];
 
   home.packages = with pkgs; [
@@ -20,6 +21,9 @@ in
     # Editors
     (gpuWrap vscode)
     (gpuWrap antigravity-ide)
+
+    # AI
+    (gpuWrap chatgpt)
 
     # File Manager
     thunar

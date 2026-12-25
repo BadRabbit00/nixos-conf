@@ -6,6 +6,8 @@
     ../../modules/core/bootloader.nix
     ../../modules/core/network.nix
     ../../modules/core/remote.nix
+    ../../modules/core/tailscale.nix
+    ../../modules/core/wireguard.nix
     ../../modules/core/user.nix
     ../../modules/core/system.nix
     ../../modules/core/nix-registry.nix

@@ -18,5 +18,9 @@ in
     craft.photocraft   # Photoshop: слои, PSD, ретушь
     craft.filmcraft    # Premiere: нелинейный видеомонтаж
     craft.effectcraft  # After Effects: моушн-графика и композитинг
+    craft.pdfcraft     # Acrobat: просмотр и правка PDF
+    craft.gridcraft    # Excel: таблицы
+    craft.wordcraft    # Word: документы
+    craft.deckcraft    # PowerPoint: презентации
   ];
 }

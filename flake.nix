@@ -133,6 +133,13 @@
         ];
       });
     };
+    # Same cargoSetupHook issue as codexFix: AWS_LC_SYS_USE_SYSTEM=1 is forced, but
+    # tectonic 0.17.0 (pulled in by chatgpt) lacks aws-lc in buildInputs.
+    tectonicFix = final: prev: {
+      tectonic-unwrapped = prev.tectonic-unwrapped.overrideAttrs (old: {
+        buildInputs = (old.buildInputs or [ ]) ++ [ final.aws-lc ];
+      });
+    };
     # HM uses Catppuccin packages directly, not catppuccin.* options.
     # The NixOS Catppuccin module remains a system-only import.
     sharedHomeModules = [ inputs.sops-nix.homeManagerModules.sops ];
@@ -174,7 +181,7 @@
             home-manager.sharedModules = sharedHomeModules;
             home-manager.users.BadRabbit = import ./home/default.nix;
             
-            nixpkgs.overlays = [ patoolFix telaFix semgrepFix codexFix ];
+            nixpkgs.overlays = [ patoolFix telaFix semgrepFix codexFix tectonicFix ];
           }
         ];
       };
@@ -204,7 +211,7 @@
     homeConfigurations."badrabbit@ARCH-BOX" = home-manager.lib.homeManagerConfiguration {
       pkgs = import nixpkgs {
         system = "x86_64-linux";
-        overlays = [ patoolFix telaFix semgrepFix codexFix ];
+        overlays = [ patoolFix telaFix semgrepFix codexFix tectonicFix ];
         config.allowUnfree = true;
         config.nvidia.acceptLicense = true;
       };

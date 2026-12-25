@@ -106,6 +106,10 @@
     priority = 100;
   };
 
+  # oomd is on by default but monitors no cgroups; watch user slices so a runaway
+  # process is killed under sustained memory pressure before the system freezes.
+  systemd.oomd.enableUserSlices = true;
+
   # Udev rules for backlight permissions
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/sh -c 'chgrp video /sys/class/backlight/%k/brightness && chmod g+w /sys/class/backlight/%k/brightness'"
